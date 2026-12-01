@@ -129,12 +129,19 @@ code, _, sortie = jouer(SPEC, "# Sirenic\n\nplus de tableau\n")
 v(code == 1, "index.md sans tableau : refus")
 
 print("La fiche boutique contre /.well-known/mcp.json")
-# Les trois champs relus, tels que les sert /.well-known/mcp.json le 20/10/2026.
+# Les trois champs relus, tels que les sert /.well-known/mcp.json le 20/10/2026 ; la phrase de la recharge,
+# telle que servie depuis l'ouverture de la carte le 30/11/2026 (kopko13/sirenic#73).
+SERVIE_OUVERTE = " Prepaid credits: topped up by card in your account."
+SERVIE_FERMEE = " Prepaid credits: card top-up is not open yet."
 CLE = {"unit": "1 credit = 1 EUR, same per-call prices",
        "free_quota": "150 calls/month on 109 of 125 routes (the price list says which) with a verified account",
        "purchase": "Open today: 150 free calls a month with an account, on 109 of 125 routes (the price list "
                    "says which), and pay-per-call over x402 (USDC or EURC), with no account except registry "
-                   "filings. Prepaid credits: card top-up is not open yet."}
+                   "filings." + SERVIE_OUVERTE}
+FERMEE = dict(CLE, purchase=CLE["purchase"].replace(SERVIE_OUVERTE, SERVIE_FERMEE))
+OUVERTE_FR = "rechargés par carte depuis l'espace client de Sirenic"
+OUVERTE_FICHE = "recharg&#233;s par carte depuis l'espace client de Sirenic"
+FERMEE_FR = "leur recharge par carte n'est pas encore ouverte"
 
 
 def verifier(cle, fiche=None, module=None):
@@ -183,9 +190,18 @@ code, sortie = verifier(dict(CLE, free_quota="150 free calls a month, then 200 f
 v(code == 1, "deux quotas du mois différents : refus plutôt qu'un choix (%s)" % sortie)
 code, sortie = verifier(dict(CLE, unit="1 credit = 2 EUR, same per-call prices"))
 v(code == 1 and "cr" in sortie[0], "valeur du crédit changée : refus (%s)" % sortie)
-code, sortie = verifier(dict(CLE, purchase=CLE["purchase"].replace(" Prepaid credits: card top-up is not open yet.", "")))
-v(code == 1 and "recharge" in sortie[0], "recharge par carte ouverte, la fiche dit le contraire : refus (%s)" % sortie)
+code, sortie = verifier(FERMEE)
+v(code == 1 and "ne la sert pas" in sortie[0], "recharge par carte fermée, la fiche la dit ouverte : refus (%s)" % sortie)
+code, sortie = verifier(dict(CLE, purchase=CLE["purchase"].replace(SERVIE_OUVERTE, "")))
+v(code == 1 and "ne la sert pas" in sortie[0], "aucune phrase de recharge servie, la fiche la dit ouverte : refus (%s)" % sortie)
 reelle = (ICI / "sirenic/static/description/index.html").read_text(encoding="utf-8")
+v(OUVERTE_FICHE in reelle, "la fiche du dépôt dit la recharge ouverte, aux mots du service")
+fiche_fermee = reelle.replace("), " + OUVERTE_FICHE, ") ; " + FERMEE_FR)
+v(fiche_fermee != reelle, "variante de la fiche qui dit la recharge fermée, bâtie")
+code, sortie = verifier(CLE, fiche_fermee)
+v(code == 1 and "pas encore ouverte" in sortie[0], "recharge ouverte, la fiche la dit encore fermée : refus (%s)" % sortie)
+code, sortie = verifier(FERMEE, fiche_fermee, module={})
+v(code == 0, "recharge fermée et fiche qui le dit (l'état d'avant le 30/11/2026) : d'accord (%s)" % sortie)
 code, sortie = verifier(CLE, reelle.replace("150 appels offerts", "100 appels offerts"))
 v(code == 1 and "100" in sortie[0], "fiche qui écrit 100 appels : refus (%s)" % sortie)
 
@@ -201,6 +217,8 @@ v(code == 0 and len(REELS) > 5, "textes du module (%d fichiers) et service d'acc
 # Le message du 402 et l'aide de la clé tels qu'à be03f22, avant la phase 1 bis.
 ancien_402 = 'raise UserError(_("Crédits Sirenic épuisés. Rechargez sur %s/compte.", base))\n'
 code, sortie = verifier(CLE, module=dict(REELS, **{CLIENT: REELS[CLIENT] + "\n" + ancien_402}))
+v(code == 0, "message qui invite à recharger, recharge ouverte : d'accord (%s)" % sortie)
+code, sortie = verifier(FERMEE, fiche_fermee, module={CLIENT: ancien_402})
 v(code == 1 and "sirenic_client.py" in sortie[0] and "recharge" in sortie[0],
   "message qui invite à recharger, recharge fermée : refus (%s)" % sortie)
 code, sortie = verifier(CLE, module=dict(REELS, **{CLIENT: REELS[CLIENT] + "\n# Rechargez sur le compte.\n"}))
@@ -210,15 +228,20 @@ code, sortie = verifier(CLE, module=dict(REELS, **{REGLAGES: REELS[REGLAGES] + "
 v(code == 1 and "res_config_settings.py" in sortie[0] and "factur" in sortie[0],
   "« facturés à l'unité », coupé entre deux chaînes : refus (%s)" % sortie)
 po = 'msgid "x"\nmsgstr "Crédits épuisés. "\n"Rechargez sur votre compte."\n'
-code, sortie = verifier(CLE, module=dict(REELS, **{"i18n/fr.po": po}))
-v(code == 1 and "fr.po" in sortie[0], "traduction .po qui invite à recharger : refus (%s)" % sortie)
+code, sortie = verifier(FERMEE, fiche_fermee, module={"i18n/fr.po": po})
+v(code == 1 and "fr.po" in sortie[0], "traduction .po qui invite à recharger, recharge fermée : refus (%s)" % sortie)
+po_fermee = 'msgid "x"\nmsgstr "Crédits prépayés : "\n"' + FERMEE_FR + '."\n'
+code, sortie = verifier(CLE, module=dict(REELS, **{"i18n/fr.po": po_fermee}))
+v(code == 1 and "fr.po" in sortie[0] and "pas encore ouverte" in sortie[0],
+  "traduction .po qui dit encore la recharge fermée, recharge ouverte : refus (%s)" % sortie)
 code, sortie = verifier(CLE, module=dict(REELS, **{CLIENT: REELS[CLIENT] + '\nN = _("120 appels offerts")\n'}))
 v(code == 1 and "120" in sortie[0], "texte du module qui écrit 120 appels : refus (%s)" % sortie)
-ouverte = dict(CLE, purchase=CLE["purchase"].replace(" Prepaid credits: card top-up is not open yet.", ""))
-fiche_ouverte = reelle.replace("leur recharge par carte n'est pas encore ouverte", "leur recharge par carte est ouverte")
-code, sortie = verifier(ouverte, fiche_ouverte, module=REELS)
-v(code == 1 and "sirenic/" in sortie[0] and "ne le dit plus" in sortie[0],
-  "recharge ouverte, le module dit le contraire : refus (%s)" % sortie)
+code, sortie = verifier(FERMEE, fiche_fermee, module=REELS)
+v(code == 1 and "ne la sert pas" in sortie[0],
+  "recharge fermée, le module la dit ouverte : refus (%s)" % sortie)
+v(sum(OUVERTE_FR in " ".join(t.split()) for t in REELS.values()) >= 3
+  and not any(FERMEE_FR in " ".join(t.split()) for t in REELS.values()),
+  "les textes du module disent la recharge ouverte, aux mots du service (manifeste, réglages, vue)")
 
 print("%d contrôles, %d en échec" % (ok + ko, ko))
 sys.exit(1 if ko else 0)

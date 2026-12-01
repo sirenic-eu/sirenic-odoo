@@ -2,7 +2,7 @@
 {
     # ⚠️ 25 caractères maximum, règle de la boutique Odoo. Celui-ci en fait 20.
     "name": "Sirenic KYB & risque",
-    "version": "19.0.1.2.3",
+    "version": "19.0.1.2.4",
     "category": "Accounting/Accounting",
     "summary": "Preremplir les fiches clients et fournisseurs depuis le registre officiel, "
                "puis evaluer le risque : defaillance, procedure collective, sanctions.",
@@ -59,7 +59,7 @@ Gratuit, avec votre propre clé. Le module ne coûte rien et ne demande aucune
 clé d'activation. Un compte vérifié reçoit des appels offerts chaque mois sur
 les routes éligibles ; la grille (api.sirenic.eu/offres) dit lesquelles et donne
 le prix de chaque appel, que l'assistant « Autre vérification… » affiche avant
-de lancer. Au-delà, les appels se paieront à l'unité avec vos crédits
-prépayés ; leur recharge par carte n'est pas encore ouverte.
+de lancer. Au-delà, les appels se paient à l'unité avec vos crédits
+prépayés, rechargés par carte depuis l'espace client de Sirenic.
 """,
 }

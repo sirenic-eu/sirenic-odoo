@@ -113,9 +113,11 @@ class SirenicClient(models.AbstractModel):
             # appels offerts ni dans le solde, et rien n'est débité. Ceux du mois
             # sont utilisés, ou la route n'est pas éligible, ou (en-tête
             # X-Free-Quota-Refused) ceux du jour, partagés par tous les comptes sur
-            # les routes qui appellent un modèle, le sont. La recharge par carte
-            # n'est pas ouverte (`purchase` de /.well-known/mcp.json) : le message
-            # n'y invite pas, et generer-routes.py --verifier le refuserait.
+            # les routes qui appellent un modèle, le sont. Depuis le 30/11/2026, la
+            # recharge par carte est ouverte (`purchase` de /.well-known/mcp.json,
+            # « topped up by card in your account », kopko13/sirenic#73) : le message
+            # y mène ; generer-routes.py --verifier le refuserait si le service la
+            # disait fermée.
             if reponse.headers.get("X-Free-Quota-Refused"):
                 pourquoi = _("ceux du jour sur cette route, partagés par tous les comptes, sont tous utilisés")
             else:
@@ -124,7 +126,7 @@ class SirenicClient(models.AbstractModel):
                 "Cet appel n'a pas été servi et rien n'a été débité : il n'entre pas dans vos "
                 "appels offerts (%s) et votre solde de crédits ne le couvre pas.\n\n"
                 "Votre solde et vos appels offerts restants : %s/compte. Crédits prépayés : "
-                "leur recharge par carte n'est pas encore ouverte.", pourquoi, base))
+                "rechargés par carte depuis l'espace client (%s/compte/recharger).", pourquoi, base, base))
         if reponse.status_code == 404:
             raise UserError(_("Sirenic ne connaît pas cet identifiant."))
         if reponse.status_code == 406:

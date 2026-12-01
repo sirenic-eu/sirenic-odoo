@@ -32,10 +32,14 @@ SORTIE = MODULE / "models/routes.py"
 FICHE = MODULE / "static/description/index.html"
 
 # La recharge des crédits prépayés, aux mots du service (src/compte/achat-credits.ts de l'API,
-# RECHARGE_PAS_OUVERTE, que `purchase` de mcp.json sert en anglais). Tant qu'il sert la seconde,
-# un texte ne parle de recharge que par la première.
+# RECHARGE_PAR_CARTE, que `purchase` de mcp.json sert en anglais ; la carte ouverte le
+# 30/11/2026, kopko13/sirenic#73). Un texte ne dit la recharge que tant que le service sert la
+# seconde, et jamais plus par la phrase de la recharge fermée (RECHARGE_PAS_OUVERTE, servie
+# jusqu'au 30/11/2026) tant qu'il la sert ; sans elle, un texte ne parle de recharge que par
+# la phrase de la recharge fermée.
+RECHARGE_PAR_CARTE = "rechargés par carte depuis l'espace client"
+RECHARGE_PAR_CARTE_SERVI = "topped up by card in your account"
 RECHARGE_PAS_OUVERTE = "recharge par carte n'est pas encore ouverte"
-RECHARGE_PAS_OUVERTE_SERVI = "card top-up is not open yet"
 
 META = ("/v1/compte", "/v1/credits", "/v1/provenance", "/v1/usage", "/v1/demo",
         "/v1/reperer", "/v1/sante-api")
@@ -243,16 +247,19 @@ def verifier_offre(texte, cle, ou="fiche"):
         unite = re.match(r"1 credit = ([0-9]+) EUR", cle.get("unit") or "")
         if not unite or "1 crédit = %s €" % unite.group(1) not in texte:
             raise Refus("%s : « 1 crédit = 1 € », le service dit %r" % (ou, (cle.get("unit") or "")[:80]))
-    pas_ouverte = RECHARGE_PAS_OUVERTE_SERVI in (cle.get("purchase") or "")
-    if RECHARGE_PAS_OUVERTE in texte and not pas_ouverte:
+    ouverte = RECHARGE_PAR_CARTE_SERVI in (cle.get("purchase") or "")
+    if RECHARGE_PAS_OUVERTE in texte and ouverte:
         raise Refus("%s : la recharge par carte « pas encore ouverte », le service ne le dit plus "
                     "(purchase : %r)" % (ou, (cle.get("purchase") or "")[:160]))
-    # « Rechargez sur … » quand le service dit la recharge fermée : une promesse
+    if RECHARGE_PAR_CARTE in texte and not ouverte:
+        raise Refus("%s : les crédits « %s », le service ne la sert pas (purchase : %r)"
+                    % (ou, RECHARGE_PAR_CARTE, (cle.get("purchase") or "")[:160]))
+    # « Rechargez sur … » quand le service ne sert pas la recharge : une promesse
     # que l'utilisateur ne peut pas tenir (ancien message du 402 du module).
     hors = len(re.findall(r"recharg", texte, re.I)) - texte.count(RECHARGE_PAS_OUVERTE)
-    if pas_ouverte and hors > 0:
-        raise Refus("%s : une recharge dite hors de « %s », alors que le service sert « %s »"
-                    % (ou, RECHARGE_PAS_OUVERTE, RECHARGE_PAS_OUVERTE_SERVI))
+    if not ouverte and hors > 0:
+        raise Refus("%s : une recharge dite hors de « %s », alors que le service ne sert pas « %s »"
+                    % (ou, RECHARGE_PAS_OUVERTE, RECHARGE_PAR_CARTE_SERVI))
     if re.search(r"factur\w*\s+(?:à|a)\s+l'unit", texte, re.I):
         raise Refus("%s : « facturé à l'unité », l'offre d'avant ; le service sert des appels offerts "
                     "chaque mois, puis les crédits prépayés" % ou)
